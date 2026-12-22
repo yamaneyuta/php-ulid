@@ -146,7 +146,6 @@ class UlidTest extends TestCase
         $ulid = Ulid::fromTimeMs($time_ms);
 
         $this->assertSame($time_ms, $ulid->getTimeMs());
-        $this->assertTrue(Ulid::isValid($ulid->toString()));
         $this->assertSame($expected_min, $ulid->withMinRandomness()->toString());
         $this->assertSame($expected_max, $ulid->withMaxRandomness()->toString());
     }
@@ -225,57 +224,6 @@ class UlidTest extends TestCase
         $this->assertSame($ulid->getTimeMs(), $max->getTimeMs());
         // 元のインスタンスは変更されない
         $this->assertSame($ulid_str, $ulid->toString());
-    }
-
-    /**
-     * @test
-     * @testdox 大文字小文字を区別してULID形式の文字列かどうかを判定する
-     * @dataProvider isValidParams
-     */
-    #[DataProvider('isValidParams')]
-    public function testIsValid(string $value, bool $is_valid)
-    {
-        $this->assertSame($is_valid, Ulid::isValid($value));
-    }
-
-    public static function isValidParams(): array
-    {
-        return [
-            // [ 文字列, ULID形式として有効かどうか ]
-            ['00000000000000000000000000', true],
-            ['70000000000000000000000000', true],
-            ['7ZZZZZZZZZZZZZZZZZZZZZZZZZ', true], // max
-            ['01HVK10KGQMF83JMCQ0KHK5PG6', true],
-
-            // 小文字は大文字と厳密に区別されるため無効
-            ['01hvk10kgqmf83jmcq0khk5pg6', false],
-            ['7zzzzzzzzzzzzzzzzzzzzzzzzz', false],
-            // 大小文字混在も無効
-            ['01hVk10KgQmF83jMcQ0kHk5pG6', false],
-
-            // 先頭が8以上はULIDの範囲外
-            ['80000000000000000000000000', false],
-            ['8ZZZZZZZZZZZZZZZZZZZZZZZZZ', false],
-            ['ZZZZZZZZZZZZZZZZZZZZZZZZZZ', false],
-
-            // ULIDに含まれない文字`I``L``O``U`が入っている
-            ['I0000000000000000000000000', false],
-            ['000000000000L0000000000000', false],
-            ['0000000000000000000000000O', false],
-            ['0000000000000000000000000U', false],
-
-            // 文字数が26文字でない
-            ['', false],
-            ['0000000000000000000000000', false],
-            ['000000000000000000000000000', false],
-
-            // 末尾に改行が含まれる場合は無効
-            ["00000000000000000000000000\n", false],
-
-            // ULID以外の形式は無効
-            ['018EE610-4E17-A3D0-3951-9704E332DA06', false],
-            ['018ee6104e17a3d039519704e332da06', false],
-        ];
     }
 
     /**

@@ -266,16 +266,6 @@ class Ulid
     }
 
     /**
-     * 大文字小文字を区別してULID形式の文字列かどうかを判定します。
-     * @param string $value
-     * @return bool
-     */
-    public static function isValid(string $value): bool
-    {
-        return preg_match('/\A[0-7][0-9A-HJKMNP-TV-Z]{25}\z/', $value) === 1;
-    }
-
-    /**
      * @param string $value
      * @return self
      * @throws InvalidUlidException ULID形式として不正な文字列の場合

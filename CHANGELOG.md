@@ -13,7 +13,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Ulid::getTimeMs()` を追加。ミリ秒単位のタイムスタンプを返します。
 - `Ulid::withMinRandomness()` を追加。下位 10 バイトのランダム部を `0x00` にしたインスタンスを返します。
 - `Ulid::withMaxRandomness()` を追加。下位 10 バイトのランダム部を `0xFF` にしたインスタンスを返します。
-- `Ulid::isValid()` を追加。大文字小文字を区別して ULID 形式の文字列かどうかを判定します。
 
 ### Removed
 
