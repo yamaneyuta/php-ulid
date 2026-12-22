@@ -58,13 +58,7 @@ class Ulid
         self::$prev_random = $random;
 
         // ULIDの上位6バイトに現在の時間を格納
-        $ulid_bytes = $random;
-        for ($i = 5; $i >= 0; $i--) {
-            array_unshift($ulid_bytes, $time & 0xff);
-            $time >>= 8;
-        }
-
-        return $ulid_bytes;
+        return array_merge(self::toTimeByteArray($time), $random);
     }
 
     /**
@@ -114,6 +108,21 @@ class Ulid
     private static function toByteArray(string $value): array
     {
         return array_map('ord', str_split($value));
+    }
+
+    /**
+     * ミリ秒単位の時刻を上位6バイトのバイト配列に変換します。
+     * @param int $time
+     * @return int<0, 255>[]
+     */
+    private static function toTimeByteArray(int $time): array
+    {
+        $bytes = array();
+        for ($i = 5; $i >= 0; $i--) {
+            array_unshift($bytes, $time & 0xff);
+            $time >>= 8;
+        }
+        return $bytes;
     }
 
     public function __toString(): string
@@ -218,6 +227,19 @@ class Ulid
     {
         $time_bytes = array_slice($this->ulid_bytes, 0, 6);
         return new self(array_merge($time_bytes, array_fill(0, 10, $byte)));
+    }
+
+    /**
+     * 指定したミリ秒単位の時刻からULIDを生成します。
+     * @param int $time_ms ミリ秒単位のUnixタイムスタンプ
+     * @return self
+     */
+    public static function fromTimeMs(int $time_ms): self
+    {
+        if ($time_ms < 0 || $time_ms > 0xffffffffffff) {
+            throw new \Exception('Invalid time format.');
+        }
+        return new self(array_merge(self::toTimeByteArray($time_ms), self::toByteArray(random_bytes(10))));
     }
 
     /**

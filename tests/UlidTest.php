@@ -132,6 +132,59 @@ class UlidTest extends TestCase
 
     /**
      * @test
+     * @testdox 指定したミリ秒の時刻からULIDを生成し、時間が一致することを確認
+     * @dataProvider fromTimeMsParams
+     */
+    #[DataProvider('fromTimeMsParams')]
+    public function testFromTimeMs(int $time_ms, string $expected_min, string $expected_max)
+    {
+        $ulid = Ulid::fromTimeMs($time_ms);
+
+        $this->assertSame($time_ms, $ulid->getTimeMs());
+        $this->assertTrue(Ulid::isValid($ulid->toString()));
+        $this->assertSame($expected_min, $ulid->withMinRandomness()->toString());
+        $this->assertSame($expected_max, $ulid->withMaxRandomness()->toString());
+    }
+
+    public static function fromTimeMsParams(): array
+    {
+        return [
+            // [ ミリ秒, ランダム部が0x00のULID, ランダム部が0xFFのULID ]
+            [0, '00000000000000000000000000', '0000000000ZZZZZZZZZZZZZZZZ'],
+            [1713256812055, '01HVK10KGQ0000000000000000', '01HVK10KGQZZZZZZZZZZZZZZZZ'],
+            [253402300799999, '76EZ91ZPZZ0000000000000000', '76EZ91ZPZZZZZZZZZZZZZZZZZZ'],
+        ];
+    }
+
+    /**
+     * @test
+     * @testdox 指定したミリ秒がULIDで扱える範囲外の場合に例外が発生することを確認
+     * @dataProvider fromTimeMsInvalidParams
+     */
+    #[DataProvider('fromTimeMsInvalidParams')]
+    public function testFromTimeMsInvalid(int $time_ms)
+    {
+        $exception = null;
+        try {
+            Ulid::fromTimeMs($time_ms);
+        } catch (\Exception $e) {
+            $exception = $e;
+        }
+
+        $this->assertNotNull($exception);
+        $this->assertSame('Invalid time format.', $exception->getMessage());
+    }
+
+    public static function fromTimeMsInvalidParams(): array
+    {
+        return [
+            [-1],
+            [0x1000000000000],
+        ];
+    }
+
+    /**
+     * @test
      * @testdox 下位10バイトを0x00にしたインスタンスを返し、元のインスタンスは変更されないことを確認
      * @dataProvider fromParams
      */
