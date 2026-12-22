@@ -71,11 +71,11 @@ class UlidTest extends TestCase
         // ULID文字列をオブジェクトを生成し、そのULID文字列を再度取得して比較
         $this->assertEquals($ulid->toString(), Ulid::from($ulid->toString())->toString());
         // UUID形式の文字列からオブジェクトを生成し、そのUUID形式の出力を再度取得して比較
-        $this->assertEquals($ulid->toUuid(), Ulid::from($ulid->toUuid())->toUuid());
+        $this->assertEquals($ulid->toUuid(), Ulid::fromUuid($ulid->toUuid())->toUuid());
         // 16進数の文字列からオブジェクトを生成し、その16進数の出力を再度取得して比較
-        $this->assertEquals($ulid->toHex(), Ulid::from($ulid->toHex())->toHex());
+        $this->assertEquals($ulid->toHex(), Ulid::fromHex($ulid->toHex())->toHex());
         // 16進数は文字列の先頭に'0x'が付与されていても問題ない
-        $this->assertEquals($ulid->toHex(), Ulid::from('0x' . $ulid->toHex())->toHex());
+        $this->assertEquals($ulid->toHex(), Ulid::fromHex('0x' . $ulid->toHex())->toHex());
     }
 
     /**
@@ -91,6 +91,160 @@ class UlidTest extends TestCase
         // $ulid->getTime()の戻り値が$nowの前後0.1秒に収まっていることを確認
         $this->assertGreaterThan($now - 0.1, $ulid->getTime());
         $this->assertLessThan($now + 0.1, $ulid->getTime());
+    }
+
+    /**
+     * @test
+     * @testdox 生成したULIDオブジェクトからミリ秒単位の時間を取得し、生成した時間におおよそ一致することを確認
+     */
+    public function testGetTimeMs()
+    {
+        $now_ms = (int)(microtime(true) * 1000);
+        $ulid = new Ulid();
+
+        $this->assertGreaterThan($now_ms - 100, $ulid->getTimeMs());
+        $this->assertLessThan($now_ms + 100, $ulid->getTimeMs());
+        // getTime()はミリ秒を秒に変換した値と一致する
+        $this->assertEquals($ulid->getTimeMs() / 1000, $ulid->getTime());
+    }
+
+    /**
+     * @test
+     * @testdox ULID文字列からミリ秒単位の時間が正しく取得できることを確認
+     * @dataProvider getTimeMsParams
+     */
+    #[DataProvider('getTimeMsParams')]
+    public function testGetTimeMsFromUlid(string $ulid_str, int $expected_ms)
+    {
+        $ulid = Ulid::from($ulid_str);
+
+        $this->assertSame($expected_ms, $ulid->getTimeMs());
+    }
+
+    public static function getTimeMsParams(): array
+    {
+        return [
+            ['00000000000000000000000000', 0],
+            ['01HVK10KGQMF83JMCQ0KHK5PG6', 1713256812055],
+            ['76EZ91ZPZZZZZZZZZZZZZZZZZZ', 253402300799999],
+        ];
+    }
+
+    /**
+     * @test
+     * @testdox 下位10バイトを0x00にしたインスタンスを返し、元のインスタンスは変更されないことを確認
+     * @dataProvider fromParams
+     */
+    #[DataProvider('fromParams')]
+    public function testWithMinRandomness(string $ulid_str, string $uuid_str, string $timestamp_str)
+    {
+        $ulid = Ulid::from($ulid_str);
+        $min = $ulid->withMinRandomness();
+
+        $this->assertNotSame($ulid, $min);
+        $this->assertSame(substr($ulid_str, 0, 10) . str_repeat('0', 16), $min->toString());
+        $this->assertSame($ulid->getTimeMs(), $min->getTimeMs());
+        // 元のインスタンスは変更されない
+        $this->assertSame($ulid_str, $ulid->toString());
+    }
+
+    /**
+     * @test
+     * @testdox 下位10バイトを0xFFにしたインスタンスを返し、元のインスタンスは変更されないことを確認
+     * @dataProvider fromParams
+     */
+    #[DataProvider('fromParams')]
+    public function testWithMaxRandomness(string $ulid_str, string $uuid_str, string $timestamp_str)
+    {
+        $ulid = Ulid::from($ulid_str);
+        $max = $ulid->withMaxRandomness();
+
+        $this->assertNotSame($ulid, $max);
+        $this->assertSame(substr($ulid_str, 0, 10) . str_repeat('Z', 16), $max->toString());
+        $this->assertSame($ulid->getTimeMs(), $max->getTimeMs());
+        // 元のインスタンスは変更されない
+        $this->assertSame($ulid_str, $ulid->toString());
+    }
+
+    /**
+     * @test
+     * @testdox 大文字小文字を区別してULID形式の文字列かどうかを判定する
+     * @dataProvider isValidParams
+     */
+    #[DataProvider('isValidParams')]
+    public function testIsValid(string $value, bool $is_valid)
+    {
+        $this->assertSame($is_valid, Ulid::isValid($value));
+    }
+
+    public static function isValidParams(): array
+    {
+        return [
+            // [ 文字列, ULID形式として有効かどうか ]
+            ['00000000000000000000000000', true],
+            ['70000000000000000000000000', true],
+            ['7ZZZZZZZZZZZZZZZZZZZZZZZZZ', true], // max
+            ['01HVK10KGQMF83JMCQ0KHK5PG6', true],
+
+            // 小文字は大文字と厳密に区別されるため無効
+            ['01hvk10kgqmf83jmcq0khk5pg6', false],
+            ['7zzzzzzzzzzzzzzzzzzzzzzzzz', false],
+            // 大小文字混在も無効
+            ['01hVk10KgQmF83jMcQ0kHk5pG6', false],
+
+            // 先頭が8以上はULIDの範囲外
+            ['80000000000000000000000000', false],
+            ['8ZZZZZZZZZZZZZZZZZZZZZZZZZ', false],
+            ['ZZZZZZZZZZZZZZZZZZZZZZZZZZ', false],
+
+            // ULIDに含まれない文字`I``L``O``U`が入っている
+            ['I0000000000000000000000000', false],
+            ['000000000000L0000000000000', false],
+            ['0000000000000000000000000O', false],
+            ['0000000000000000000000000U', false],
+
+            // 文字数が26文字でない
+            ['', false],
+            ['0000000000000000000000000', false],
+            ['000000000000000000000000000', false],
+
+            // 末尾に改行が含まれる場合は無効
+            ["00000000000000000000000000\n", false],
+
+            // ULID以外の形式は無効
+            ['018EE610-4E17-A3D0-3951-9704E332DA06', false],
+            ['018ee6104e17a3d039519704e332da06', false],
+        ];
+    }
+
+    /**
+     * @test
+     * @testdox fromメソッドはULID形式の文字列専用であることを確認
+     * @dataProvider fromNonUlidParams
+     */
+    #[DataProvider('fromNonUlidParams')]
+    public function testFromRejectsNonUlid(string $value)
+    {
+        $exception = null;
+        try {
+            Ulid::from($value);
+        } catch (\Exception $e) {
+            $exception = $e;
+        }
+
+        $this->assertNotNull($exception);
+        $this->assertSame('Invalid ULID format.', $exception->getMessage());
+    }
+
+    public static function fromNonUlidParams(): array
+    {
+        return [
+            ['018EE610-4E17-A3D0-3951-9704E332DA06'], // UUID
+            ['018ee6104e17a3d039519704e332da06'], // Hex
+            [''],
+            ['0000000000000000000000000'], // 25文字
+            ['000000000000000000000000000'], // 27文字
+        ];
     }
 
     /**
@@ -120,7 +274,7 @@ class UlidTest extends TestCase
     #[DataProvider('fromParams')]
     public function testFromUuid(string $ulid_str, string $uuid_str, string $timestamp_str)
     {
-        $ulid = Ulid::from($uuid_str);
+        $ulid = Ulid::fromUuid($uuid_str);
         // ULIDが一致していることを確認
         $this->assertEquals($ulid_str, $ulid->toString());
         $this->assertEquals($ulid_str, (string)$ulid);
@@ -142,7 +296,7 @@ class UlidTest extends TestCase
         // $uuid_strのハイフンを削除
         $hex = str_replace('-', '', $uuid_str);
 
-        $ulid = Ulid::from($hex);
+        $ulid = Ulid::fromHex($hex);
         // ULIDが一致していることを確認
         $this->assertEquals($ulid_str, $ulid->toString());
         $this->assertEquals($ulid_str, (string)$ulid);
@@ -243,7 +397,7 @@ class UlidTest extends TestCase
     public function testFromValueUuid(string $uuid, bool $is_valid)
     {
         try {
-            Ulid::from($uuid);
+            Ulid::fromUuid($uuid);
             $this->assertTrue($is_valid);
         } catch (\Exception $e) {
             $this->assertFalse($is_valid);
@@ -285,7 +439,7 @@ class UlidTest extends TestCase
     public function testFromValueHex(string $hex, bool $is_valid)
     {
         try {
-            Ulid::from($hex);
+            Ulid::fromHex($hex);
             $this->assertTrue($is_valid);
         } catch (\Exception $e) {
             $this->assertFalse($is_valid);
@@ -339,7 +493,7 @@ class UlidTest extends TestCase
     #[DataProvider('shortHexParams')]
     public function testShortHexValue(string $hex, string $uuid)
     {
-        $ulid = Ulid::from($hex);
+        $ulid = Ulid::fromHex($hex);
 
         // 32文字に足りない分は左側に0が埋められるため、指定した値が最下位桁に配置される
         $this->assertEquals($uuid, $ulid->toUuid());

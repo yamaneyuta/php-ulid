@@ -174,36 +174,76 @@ class Ulid
     }
 
     /**
-     * @return float Unix time.
+     * @return int Unix time in milliseconds.
      */
-    public function getTime(): float
+    public function getTimeMs(): int
     {
         $val = 0;
         for ($i = 0; $i < 6; $i++) {
             $val <<= 8;
             $val  += $this->ulid_bytes[ $i ];
         }
-        return $val / 1000;
+        return $val;
     }
 
     /**
-     * @param string $value ULID, UUID or Hex format.
+     * @return float Unix time.
+     */
+    public function getTime(): float
+    {
+        return $this->getTimeMs() / 1000;
+    }
+
+    /**
+     * @return self 下位10バイト(ランダム部)を0x00にしたインスタンスを返します。
+     */
+    public function withMinRandomness(): self
+    {
+        return $this->withRandomness(0x00);
+    }
+
+    /**
+     * @return self 下位10バイト(ランダム部)を0xFFにしたインスタンスを返します。
+     */
+    public function withMaxRandomness(): self
+    {
+        return $this->withRandomness(0xff);
+    }
+
+    /**
+     * @param int<0, 255> $byte
+     * @return self
+     */
+    private function withRandomness(int $byte): self
+    {
+        $time_bytes = array_slice($this->ulid_bytes, 0, 6);
+        return new self(array_merge($time_bytes, array_fill(0, 10, $byte)));
+    }
+
+    /**
+     * @param string $value ULID format.
      * @return Ulid
      */
     public static function from(string $value): self
     {
-        switch (strlen($value)) {
-            case 26:
-                return self::fromUlid($value);
-            case 36:
-                return self::fromUuid($value);
-            default:
-                return self::fromHex($value);
-        }
+        return self::fromUlid($value);
+    }
+
+    /**
+     * 大文字小文字を区別してULID形式の文字列かどうかを判定します。
+     * @param string $value
+     * @return bool
+     */
+    public static function isValid(string $value): bool
+    {
+        return preg_match('/\A[0-7][0-9A-HJKMNP-TV-Z]{25}\z/', $value) === 1;
     }
 
     private static function fromUlid(string $value): self
     {
+        if (strlen($value) !== 26) {
+            throw new \Exception('Invalid ULID format.');
+        }
 
         $chars = str_split(strtoupper($value));
         $bytes = array();
@@ -232,7 +272,7 @@ class Ulid
         return new self($bytes);
     }
 
-    private static function fromUuid(string $value): self
+    public static function fromUuid(string $value): self
     {
         $format = '/^([0-9a-f]{8})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{12})$/';
         if (! preg_match($format, strtolower($value))) {
@@ -241,7 +281,7 @@ class Ulid
         return self::fromHex(str_replace('-', '', $value));
     }
 
-    private static function fromHex(string $value): self
+    public static function fromHex(string $value): self
     {
         // `0x`が付いている場合は削除
         if (0 === strpos($value, '0x')) {
