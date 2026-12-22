@@ -25,19 +25,18 @@
 ## Git コミット
 - 1行目は必ず `<type>: <subject>` のフォーマットで記述してください。
   使用できる `type` は `build`、`chore`、`ci`、`docs`、`feat`、`fix`、`perf`、`refactor`、`revert`、`style`、`test` です。
-- コミットメッセージ（タイトルと本文）は、専門用語と `Co-Authored-By` トレーラーを除き、必ず日本語で記述する必要があります。
-- すべてのコミットメッセージの末尾には、必ず `Co-Authored-By` トレーラーを記述する必要があります。
+- コミットメッセージ（タイトルと本文）は、専門用語と `Assisted-by` トレーラーを除き、必ず日本語で記述する必要があります。
+- すべてのコミットメッセージの末尾には、必ず `Assisted-by` トレーラーを記述する必要があります。
 - 必須のトレーラー形式（必ずこの順番で記述してください）：
   ```
-  Co-Authored-By: <AI tool> (model: <model>) <<email>>
+  Assisted-by: <AI tool> (model: <model>)
   ```
 - プレースホルダーのルール：
   - `<AI tool>`: 使用したAIツール（例: `Pi`, `GitHub Copilot` 等）。
   - `<model>`: 実行しているモデルの表示名（一般的な名前ではなく、使用例の値をそのままコピーしないでください）。スラッシュが含まれている場合（`provider/model` の形式など）、最後のスラッシュ以降の部分のみを使用してください。
-  - `<email>`: 常に `noreply@github.com` を使用してください（固定値）。
 - トレーラーの例：
   ```
-  Co-Authored-By: GitHub Copilot (model: <model>) <noreply@github.com>
+  Assisted-by: GitHub Copilot (model: <model>) <noreply@github.com>
   ```
 
 ## GitHub
