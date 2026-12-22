@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace yamaneyuta;
 
+use yamaneyuta\Exception\InvalidHexException;
+use yamaneyuta\Exception\InvalidTimeException;
+use yamaneyuta\Exception\InvalidUlidException;
+use yamaneyuta\Exception\InvalidUuidException;
+use yamaneyuta\Exception\UlidOverflowException;
+
 class Ulid
 {
     /** @var int<0, 255>[] */
@@ -20,6 +26,7 @@ class Ulid
      * 最小サポートが PHP 7.0 のため明示的な null 許容型(?array)が使えず、
      * 代わりに暗黙的に null 許容な構文(array $x = null)は PHP 8.4 で非推奨のため、型は PHPDoc で表現する。
      * @param int<0, 255>[]|null $ulid_bytes
+     * @throws UlidOverflowException 同一ミリ秒内の生成でランダム部が桁あふれした場合
      */
     public function __construct($ulid_bytes = null)
     {
@@ -30,6 +37,7 @@ class Ulid
      * インスタンスの初期化処理を行います。
      * @param int<0, 255>[]|null $ulid_bytes
      * @return void
+     * @throws UlidOverflowException 同一ミリ秒内の生成でランダム部が桁あふれした場合
      */
     private function init($ulid_bytes = null)
     {
@@ -39,6 +47,7 @@ class Ulid
     /**
      * ULIDのバイト配列を生成します。
      * @return int<0, 255>[]
+     * @throws UlidOverflowException 同一ミリ秒内の生成でランダム部が桁あふれした場合
      */
     private function createNewUlidBytes(): array
     {
@@ -83,6 +92,7 @@ class Ulid
      * バイト配列をインクリメントします。
      * @param int<0, 255>[] $bytes
      * @return int<0, 255>[]
+     * @throws UlidOverflowException 全ての桁からの繰り上げが発生した場合
      */
     private function incrementBytes(array $bytes): array
     {
@@ -98,7 +108,7 @@ class Ulid
         }
 
         // 全ての桁からの繰り上げが発生した場合はエラー
-        throw new \Exception('ULID increment overflow.');
+        throw new UlidOverflowException('ULID increment overflow: random part has reached the maximum value.');
     }
 
     /**
@@ -233,11 +243,14 @@ class Ulid
      * 指定したミリ秒単位の時刻からULIDを生成します。
      * @param int $time_ms ミリ秒単位のUnixタイムスタンプ
      * @return self
+     * @throws InvalidTimeException 時刻がULIDで扱える範囲外の場合
      */
     public static function fromTimeMs(int $time_ms): self
     {
         if ($time_ms < 0 || $time_ms > 0xffffffffffff) {
-            throw new \Exception('Invalid time format.');
+            throw new InvalidTimeException(
+                'Invalid time format: expected 0 to 281474976710655, got ' . $time_ms . '.'
+            );
         }
         return new self(array_merge(self::toTimeByteArray($time_ms), self::toByteArray(random_bytes(10))));
     }
@@ -245,6 +258,7 @@ class Ulid
     /**
      * @param string $value ULID format.
      * @return Ulid
+     * @throws InvalidUlidException ULID形式として不正な文字列の場合
      */
     public static function from(string $value): self
     {
@@ -261,10 +275,17 @@ class Ulid
         return preg_match('/\A[0-7][0-9A-HJKMNP-TV-Z]{25}\z/', $value) === 1;
     }
 
+    /**
+     * @param string $value
+     * @return self
+     * @throws InvalidUlidException ULID形式として不正な文字列の場合
+     */
     private static function fromUlid(string $value): self
     {
         if (strlen($value) !== 26) {
-            throw new \Exception('Invalid ULID format.');
+            throw new InvalidUlidException(
+                'Invalid ULID format: expected 26 characters, got ' . strlen($value) . '.'
+            );
         }
 
         $chars = str_split(strtoupper($value));
@@ -275,7 +296,9 @@ class Ulid
             $char = $chars[ $i ];
             $idx  = strpos(self::ULID_CHARS, $char);
             if (false === $idx) {
-                throw new \Exception('Invalid ULID format.');
+                throw new InvalidUlidException(
+                    'Invalid ULID format: unexpected character "' . $char . '" at position ' . $i . '.'
+                );
             }
             $val  += $idx << $bits;
             $bits += 5;
@@ -288,21 +311,35 @@ class Ulid
 
         // ULIDで扱えない範囲の値が指定された場合はエラー
         if ($val > 0) {
-            throw new \Exception('Invalid ULID format.');
+            throw new InvalidUlidException(
+                'Invalid ULID format: value exceeds the maximum ULID value.'
+            );
         }
 
         return new self($bytes);
     }
 
+    /**
+     * @param string $value
+     * @return self
+     * @throws InvalidUuidException UUID形式として不正な文字列の場合
+     */
     public static function fromUuid(string $value): self
     {
         $format = '/^([0-9a-f]{8})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{12})$/';
         if (! preg_match($format, strtolower($value))) {
-            throw new \Exception('Invalid UUID format.');
+            throw new InvalidUuidException(
+                'Invalid UUID format: expected 8-4-4-4-12 hexadecimal format.'
+            );
         }
         return self::fromHex(str_replace('-', '', $value));
     }
 
+    /**
+     * @param string $value
+     * @return self
+     * @throws InvalidHexException 16進数として不正な文字列の場合
+     */
     public static function fromHex(string $value): self
     {
         // `0x`が付いている場合は削除
@@ -314,11 +351,13 @@ class Ulid
 
         // フォーマットチェック
         if (! preg_match('/^[0-9a-f]{32}$/', strtolower($value))) {
-            throw new \Exception('Invalid hex format.');
+            throw new InvalidHexException(
+                'Invalid hex format: expected up to 32 hexadecimal characters.'
+            );
         }
         $bytes = hex2bin($value);
         if (false === $bytes) {
-            throw new \Exception('Invalid hex format.');
+            throw new InvalidHexException('Invalid hex format: failed to decode hex string.');
         }
         return new self(self::toByteArray($bytes));
     }

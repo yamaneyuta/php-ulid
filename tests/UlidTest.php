@@ -6,6 +6,11 @@ namespace yamaneyuta;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use yamaneyuta\Exception\InvalidHexException;
+use yamaneyuta\Exception\InvalidTimeException;
+use yamaneyuta\Exception\InvalidUlidException;
+use yamaneyuta\Exception\InvalidUuidException;
+use yamaneyuta\Exception\UlidOverflowException;
 
 class UlidTest extends TestCase
 {
@@ -167,12 +172,15 @@ class UlidTest extends TestCase
         $exception = null;
         try {
             Ulid::fromTimeMs($time_ms);
-        } catch (\Exception $e) {
+        } catch (InvalidTimeException $e) {
             $exception = $e;
         }
 
         $this->assertNotNull($exception);
-        $this->assertSame('Invalid time format.', $exception->getMessage());
+        $this->assertSame(
+            'Invalid time format: expected 0 to 281474976710655, got ' . $time_ms . '.',
+            $exception->getMessage()
+        );
     }
 
     public static function fromTimeMsInvalidParams(): array
@@ -281,12 +289,15 @@ class UlidTest extends TestCase
         $exception = null;
         try {
             Ulid::from($value);
-        } catch (\Exception $e) {
+        } catch (InvalidUlidException $e) {
             $exception = $e;
         }
 
         $this->assertNotNull($exception);
-        $this->assertSame('Invalid ULID format.', $exception->getMessage());
+        $this->assertSame(
+            'Invalid ULID format: expected 26 characters, got ' . strlen($value) . '.',
+            $exception->getMessage()
+        );
     }
 
     public static function fromNonUlidParams(): array
@@ -384,9 +395,9 @@ class UlidTest extends TestCase
         try {
             Ulid::from($ulid_str);
             $this->assertTrue($is_valid);
-        } catch (\Exception $e) {
+        } catch (InvalidUlidException $e) {
             $this->assertFalse($is_valid);
-            $this->assertEquals('Invalid ULID format.', $e->getMessage());
+            $this->assertSame(0, strpos($e->getMessage(), 'Invalid ULID format:'));
         }
     }
 
@@ -452,9 +463,9 @@ class UlidTest extends TestCase
         try {
             Ulid::fromUuid($uuid);
             $this->assertTrue($is_valid);
-        } catch (\Exception $e) {
+        } catch (InvalidUuidException $e) {
             $this->assertFalse($is_valid);
-            $this->assertEquals('Invalid UUID format.', $e->getMessage());
+            $this->assertEquals('Invalid UUID format: expected 8-4-4-4-12 hexadecimal format.', $e->getMessage());
         }
     }
 
@@ -494,9 +505,9 @@ class UlidTest extends TestCase
         try {
             Ulid::fromHex($hex);
             $this->assertTrue($is_valid);
-        } catch (\Exception $e) {
+        } catch (InvalidHexException $e) {
             $this->assertFalse($is_valid);
-            $this->assertEquals('Invalid hex format.', $e->getMessage());
+            $this->assertEquals('Invalid hex format: expected up to 32 hexadecimal characters.', $e->getMessage());
         }
     }
 
@@ -798,9 +809,12 @@ class UlidTest extends TestCase
         $err = null;
         try {
             $this->invokeInit($ulid_mock);
-        } catch (\Exception $e) {
+        } catch (UlidOverflowException $e) {
             $err = $e;
-            $this->assertEquals('ULID increment overflow.', $e->getMessage());
+            $this->assertEquals(
+                'ULID increment overflow: random part has reached the maximum value.',
+                $e->getMessage()
+            );
         }
         $this->assertNotNull($err);
     }

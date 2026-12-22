@@ -17,11 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
-- **BREAKING:** `Ulid::from()` が UUID や 16 進数文字列を受け付ける機能を削除。`Ulid::from()` は ULID 文字列専用になり、ULID 形式以外の文字列は `Invalid ULID format.` の例外を投げます。UUID や 16 進数から生成する場合は `Ulid::fromUuid()` / `Ulid::fromHex()` を使用してください。
+- **BREAKING:** `Ulid::from()` が UUID や 16 進数文字列を受け付ける機能を削除。`Ulid::from()` は ULID 文字列専用になり、ULID 形式以外の文字列は `InvalidUlidException` を投げます。UUID や 16 進数から生成する場合は `Ulid::fromUuid()` / `Ulid::fromHex()` を使用してください。
 
 ### Changed
 
 - `Ulid::fromUuid()` と `Ulid::fromHex()` を public に変更。
+- 不正な値に対して投げる例外を `yamaneyuta\Exception` 名前空間の専用の例外クラスに変更。`InvalidUlidException` / `InvalidUuidException` / `InvalidHexException` / `InvalidTimeException` / `UlidOverflowException` を追加し、例外メッセージに原因の詳細を含めるようにしました。
 
 ## [1.1.0] - 2026-11-22
 
